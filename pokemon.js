@@ -5,7 +5,7 @@ const typeColor = {
   fairy: "#FF0069",
   fighting: "#303366",
   fire: "#f09326",
-  flying: "#8lecec",
+  flying: "#81ecec",
   grass: "#60b894",
   ground: "#EF8549",
   ghost: "#a55eea",
@@ -17,7 +17,7 @@ const typeColor = {
   water: "#0190FF"
 };
 
-const url =" https://pokeapi.co/api/v2/pokemon/"
+const url = "https://pokeapi.co/api/v2/pokemon/";
 const card = document.getElementById("card");
 const generateBtn = document.getElementById("btn");
 const downloadBtn = document.getElementById("download");
@@ -27,14 +27,18 @@ function loadImageAndConvertToBase64(url) {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
+    img.onerror = () => resolve(null);
     img.onload = function () {
       const canvas = document.createElement("canvas");
       canvas.width = img.naturalWidth;
       canvas.height = img.naturalHeight;
       const ctx = canvas.getContext("2d");
       ctx.drawImage(img, 0, 0);
-      const dataURL = canvas.toDataURL("image/png");
-      resolve(dataURL);
+      try {
+        resolve(canvas.toDataURL("image/png"));
+      } catch (error) {
+        resolve(null);
+      }
     };
     img.src = url;
   });
@@ -47,9 +51,10 @@ async function generateCard(data) {
   const statAttack = data.stats[1].base_stat;
   const statDefense = data.stats[2].base_stat;
   const statSpeed = data.stats[5].base_stat;
-  const themeColor = typeColor[data.types[0].type.name];
+  const themeColor = typeColor[data.types[0].type.name] || "#95afc0";
 
-  const base64Img = await loadImageAndConvertToBase64(imageUrl);
+  const base64Img = imageUrl ? await loadImageAndConvertToBase64(imageUrl) : null;
+  if (!base64Img) throw new Error("Pokémon artwork could not be loaded.");
   card.innerHTML = `
     <p class="hp"><span>HP</span>${hp}</p>
     <img src="${base64Img}" id="poke-image" />
@@ -83,38 +88,44 @@ function styleCard(color) {
   });
 }
 
-async function getPokemon() {
-  const randomId = Math.floor(Math.random() * 150) + 1;
-  const res = await fetch(`${url}${randomId}`);
-  const data = await res.json();
-  generateCard(data);
+async function loadPokemon(identifier) {
+  generateBtn.disabled = true;
+  downloadBtn.disabled = true;
+  try {
+    const response = await fetch(`${url}${identifier}`);
+    if (!response.ok) throw new Error("Pokémon service is unavailable.");
+    const data = await response.json();
+    await generateCard(data);
+    downloadBtn.disabled = false;
+  } catch (error) {
+    // Avoid showing stale data after a failed request.
+    card.textContent = "Could not load Pokémon. Please try again.";
+    console.error("Pokémon load failed:", error);
+  } finally {
+    generateBtn.disabled = false;
+  }
 }
 
-generateBtn.addEventListener("click", getPokemon);
+generateBtn.addEventListener("click", () => {
+  loadPokemon(Math.floor(Math.random() * 150) + 1);
+});
 
-downloadBtn.addEventListener("click", () => {
+downloadBtn.disabled = true;
+downloadBtn.addEventListener("click", async () => {
   const image = document.getElementById("poke-image");
-  if (!image.complete) {
-    image.onload = () => downloadCard();
-  } else {
-    downloadCard();
+  if (!image || !image.complete || !image.naturalWidth) return;
+  try {
+    const canvas = await html2canvas(card);
+    const link = document.createElement("a");
+    link.download = "pokemon-card.png";
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  } catch (error) {
+    console.error("Could not export Pokémon card:", error);
   }
 });
 
-function downloadCard() {
-  html2canvas(card).then((canvas) => {
-    const link = document.createElement("a");
-    link.download = "pokemon-card.png";
-    link.href = canvas.toDataURL();
-    link.click();
-  });
-}
-
 // Load default card
-window.addEventListener("load", async () => {
-  const res = await fetch(`${url}pikachu`);
-  const data = await res.json();
-  generateCard(data);
-});
+window.addEventListener("load", () => loadPokemon("pikachu"));
 
 
